@@ -1,8 +1,23 @@
-# P4 Qwen3-8B 国产平台迁移
+# 案例 5 · 昇腾 Ascend C 算子迁移
 
-来源：`00.AI-system-plan-optimized-v3.xlsx` / `案例4_国产芯片迁移`。以下为计划任务，状态沿用表格。
+**优先级：二级 · 国产迁移首选。** 原项目编号 P4。复用[案例 2 的融合算子](../kernel_training/README.md)和[案例 1 的服务负载](../runtime_training/README.md)。当前为规划阶段，目录内尚无 Ascend C 实现或 NPU 实测结果。[返回项目总览](../README.md)
 
-周计划与统一评测口径见 [W29–W52 计划](../../docs/learning-plan-w29-w52.md)。
+## 项目内容与技术
+
+在昇腾 NPU 上实现 Residual Add + RMSNorm 前向并接入 Qwen3-8B。迁移的重点是保持双输出、精度和更新语义，重新设计适合目标芯片的分核、tiling、片上缓冲与数据搬运。使用目标卡匹配的 CANN、Ascend C、推理框架和 profiler。先通过框架默认路径建立服务基线。[Ascend C 官方算子开发示例](https://www.hiascend.com/doc_center/source/en/CANNCommunityEdition/900/programug/Ascendcopdevg/atlas_ascendc_map_10_0006.html)
+
+## 完成步骤
+
+1. 确认实际卡型、可用显存、驱动、CANN 及框架版本。在真机运行原生 Qwen3-8B，记录权重、精度、模板和一次生成结果。保存默认归一化路径的 profile 和同机服务基线。
+2. 重放案例 2 的输入、epsilon、dtype 和参考双输出。按 token 行与 hidden 维度确定分核、缓冲预算和尾块策略，完成 host 侧 tiling 与 device 侧 kernel，记录每种切分适用的 shape。
+3. 在目标设备逐项校验归一化结果和更新后的 residual，记录最大误差与容差。注册自定义算子，以开关接入模型，用 profile 核实实际执行位置、搬运和发生回退的输入。
+4. 同一张昇腾卡上切换默认和迁移实现，固定请求、精度和批次，分别测 kernel 延迟、服务 TTFT、TPOT、吞吐与显存。选一个受 tiling 或搬运影响的 shape 调整后复测。
+
+**验收与交付。** 提交真机环境、模型启动入口、算子与 tiling 代码、双输出误差表、执行 trace 和同卡 A/B 报告。跨平台对照注明卡型、精度及框架差异。仅有小模型或单算子结果时按对应阶段归档，完整目标仍是 Qwen3-8B 接入。
+
+## 原 P4 任务与当前取舍
+
+下表保存原始迁移计划。当前将 P4-05 的算子迁移提升为核心交付；天数卡已拆成独立的[案例 7](../iluvatar_migration/README.md)。旧周次用于追溯。[原周计划](../../docs/learning-plan-w29-w52.md)
 
 | 任务ID | 周次 | 实施任务 | 具体步骤 | 交付物 | 验收标准 | 资源与依赖 | 状态 |
 | --- | --- | --- | --- | --- | --- | --- | --- |

@@ -1,12 +1,21 @@
-# P3 vLLM、SGLang 服务与训练架构闭环
+# 案例 1 · Qwen3 推理引擎调优
 
-本周从 **W31：vLLM API 服务与流式客户端** 开始。以 Qwen3-8B 服务为实践载体，学习一条请求从 HTTP、模板与分词、引擎、调度与 KV 管理，到模型执行和流式返回的过程。本周固定运行配置建立基线，W32 再做调度与显存参数消融。
+**优先级：一级 · NVIDIA 主线，先建基线。** 原项目编号 P3。服务基线供[案例 2 的融合算子](../kernel_training/README.md)做端到端对照。[返回项目总览](../README.md)
 
-- 学习清单、20 小时步骤、源码入口：[W31 学习指南](docs/w31_learning.md)。
-- 真实 GPU 结果填写：[W31 报告模板](reports/W31_Report.md)。
-- 后续安排见本文末尾的 P3 任务表。
+**当前进度。** vLLM 启动、流式客户端、压测和重算工具已实现。2026-11-11 的本地归档 `runs/w31_remote_smoke/20261111T054507_175006Z_08d70a51` 记录远端服务自报 vLLM 0.14.1，三类负载、并发 1/2、12 个正式请求全部成功。该次运行未关联服务端 manifest，实际 attention backend、正式并发 1/4 三轮基线和 SGLang 对照仍待补齐。
 
-当前交付为代码与学习材料。**真实模型加载、GPU 推理、attention backend 和性能数值均待在 GPU 环境验证**；CPU 上的模拟 API 检查仅验证客户端、SSE、指标统计与文件输出。
+## 项目内容与技术
+
+跟踪 Qwen3-8B 请求从 HTTP/SSE、模板与分词、连续批处理、分页 KV cache，到 prefill、decode 与流式返回的全过程。用 vLLM 测调度和显存配置对延迟、吞吐的影响，再用相同客户端与 SGLang 做重复前缀实验。核心技术包括 token 预算、chunked prefill、prefix caching、CUDA Graph 和客户端时间戳。[W31 学习指南](docs/w31_learning.md)
+
+## 完成步骤
+
+1. 在 NVIDIA GPU 上以固定权重、精度与版本启动 vLLM，保存服务端启动日志和配置，确认实际 attention backend、KV 预算、模板和生成参数。使用单请求验证流式输出及 token 数。
+2. 用三类负载分别跑并发 1/4，每个组合预热 2 次、正式测 20 个请求、重复 3 轮。关联服务器 manifest，从逐请求记录重算 TTFT、TPOT、输出 token/s、错误率及分位数，记录峰值显存。[基线配置](configs/server_w31.json) · [请求集](configs/workloads_w31.jsonl)
+3. 固定请求顺序与采样参数，每次只改一个开关。先测每步 token 预算与最大并发序列数，再测 KV 预算、chunked prefill 或 CUDA Graph，分别解释 prefill 和 decode 的变化。
+4. 用同一模型、精度、有效 token 长度和并发运行 SGLang。为两个引擎分别准备共享前缀和随机前缀，分开测冷、热缓存。记录实际缓存配置与命中情况，解释适用负载。
+
+**验收与交付。** 交付可重放的请求与启动命令、基线和调参 CSV、双框架结果及一项有证据的调优结论。注明客户端文本事件计时的近似范围，并保留样本数。正式基线填入 [W31 报告](reports/W31_Report.md)。
 
 ## 目录与分工
 
@@ -134,13 +143,13 @@ python "$P3/scripts/summarize.py" "/absolute/path/to/the/run-directory"
 - [ ] TTFT、TPOT、总耗时各自的 p50／p95 与样本数已核对，缺失值有说明。
 - [ ] 报告中填入真实结果和原始运行目录，保留可复现配置。
 
-## P3 后续任务
+## 原 P3 任务与当前取舍
 
-来源：`00.AI-system-plan-optimized-v3.xlsx`／`案例3_Runtime与训练闭环`。W31 的代码准备与 GPU 验收分开记录；后续计划沿用原表。
+下表保留原周次和任务状态以便回查。当前执行 P3-01 至 P3-04 的推理部分。P3-05 至 P3-08 的 SFT/QLoRA、训练通信与 Megatron-Core 延后，P3-09 稳定性演练排在正式基线和算子 A/B 之后。
 
 | 任务ID | 周次 | 实施任务 | 具体步骤 | 交付物 | 验收标准 | 资源与依赖 | 状态 |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| P3-01 | W31 | API与流式客户端 | 部署Qwen3-8B，固定采样/长度；记录请求到首token及完成时间 | server/client、metrics.jsonl | 可流式生成；EOS与长度截断记录明确 | 本地BF16或W4A16权重 | 代码已准备；GPU待实测 |
+| P3-01 | W31 | API与流式客户端 | 部署Qwen3-8B，固定采样/长度；记录请求到首token及完成时间 | server/client、metrics.jsonl | 可流式生成；EOS与长度截断记录明确 | 本地BF16或W4A16权重 | 远程小样本已通过，正式基线待测 |
 | P3-02 | W32 | 调度消融 | batch/KV预算/chunked prefill/prefix cache/Graph每次改一个 | 参数矩阵、原始CSV | 展示吞吐与p95 TTFT/TPOT变化 | 先并发1/8/16；32按显存扩展 | 未开始 |
 | P3-03 | W35 | SGLang对照 | 同模型同精度同请求顺序；重复前缀与随机前缀；冷/热缓存分开 | 双runtime报告 | 质量、TTFT、TPOT、吞吐口径一致 | 不预设某框架更快 | 未开始 |
 | P3-04 | W36 | 推理项目交付 | 核验实际attention backend；连接P2测量结果解释服务瓶颈 | Project3推理报告、演示 | 15分钟讲清API→调度→KV→kernel；开始持续投递 | FlashInfer是kernel库，不等于完整runtime | 未开始 |

@@ -1,14 +1,32 @@
 # Capstone
 
-W29 起逐步积累四个案例，W49–W52 完成可靠性验证、复现、作品集和求职收尾。排期来源为 `00.AI-system-plan-optimized-v3.xlsx`；详见 [每周计划与验收](../docs/learning-plan-w29-w52.md)。
+本目录围绕算子开发与推理引擎优化组织七个案例。核心项目是案例 2，在 NVIDIA 上实现融合算子，让 Qwen3 的 vLLM 服务实际调用它，再用案例 1 的负载验证效果。案例 3 提供量化和性能诊断经验，案例 4 将算子开发扩展到 MoE。
 
-| 案例 | 任务入口 |
-| --- | --- |
-| P1 Qwen3-8B 量化与性能诊断 | [quantization_profiling](quantization_profiling/README.md) |
-| P2 Kernel、FlashInfer 与训练算子优化 | [kernel_training](kernel_training/README.md) |
-| P3 vLLM、SGLang 服务与训练架构闭环 | [runtime_training](runtime_training/README.md) |
-| P4 Qwen3-8B 国产平台迁移 | [domestic_migration](domestic_migration/README.md) |
+## 七个项目与优先级
 
-每个案例保存代码、依赖与模型 revision、配置、原始 CSV、trace/日志、质量结果、报告与限制。W50 在另一环境复跑代表 case，每条性能结论能定位到实验 ID。
+| 项目文档 | 优先级 | 当前进度与下一项交付 |
+| --- | --- | --- |
+| [1. Qwen3 推理引擎调优](runtime_training/README.md) | 一级 · NVIDIA 主线，先建基线 | 已有 vLLM 服务工具和远程小样本。补正式基线，再做调度与 SGLang 对照。 |
+| [2. 自定义融合算子接入 vLLM](kernel_training/README.md) | 一级 · NVIDIA 主线，核心 | 可复用独立 RMSNorm 实现。待完成 Residual Add + RMSNorm 前向、实际调用和同卡 A/B。 |
+| [3. Qwen3 量化与性能诊断](quantization_profiling/README.md) | 一级 · NVIDIA 主线，优先收尾 | 已有四种权重配置的压测与 Nsight 分析。补 100 题质量结果和最终报告。 |
+| [4. DeepSeek MoE 算子优化](deepseek_moe/README.md) | 一级 · NVIDIA 主线，进阶 | 已规划。先完成单层 token 分桶、重排与还原，再测专家负载倾斜的影响。 |
+| [5. 昇腾 Ascend C 算子迁移](domestic_migration/README.md) | 二级 · 国产迁移首选 | 已规划。用昇腾真机复现案例 2 的双输出，再接入 Qwen3。 |
+| [6. RKNN 小模型板端部署](rknn_deployment/README.md) | 三级 · 低优先级 | 已规划。以 RK3588 和 MobileNetV2 为首选，核对浮点与 INT8 的精度和延迟。 |
+| [7. 天数智芯 GPU 算子与模型迁移](iluvatar_migration/README.md) | 三级 · 低优先级 | 已规划。先建立目标卡的 Qwen3 基线，再验证迁移算子的精度、调用和同卡收益。 |
 
-W49 对 P3 做 30 分钟混合请求压测及取消、超时、OOM/重启恢复验证；W51 根据岗位反馈补短板；W52 补失败实验并交付最终演示。国产平台以至少一个真实可用平台（优先 Ascend）为目标，无硬件则明确延期，不以准备工作代替部署验收。TVM/MLIR/TPU-MLIR/RK3588 已移至 W52 后选修。
+## 推进顺序与依赖
+
+1. **先用案例 1 建立可重放的 vLLM 基线。** 固定模型、服务配置和三类请求，保存服务端与客户端记录。拿到可复跑的一组后即可开始案例 2，完整的双框架对照放在后续。
+2. **集中做案例 2，同时收尾案例 3。** 案例 2 负责改算子，案例 1 提供端到端 A/B。案例 3 沿用已有实验，优先补质量回归和热点结论。训练侧反向优化、Liger、SFT/QLoRA、训练通信和 Megatron-Core 延后。
+3. **案例 4 扩展到 MoE，案例 5 复用已验证的融合算子。** 昇腾有可用真机和兼容软件栈时启动。案例 6、7 各自独立排期，按板卡可用性推进。
+
+## 实验记录与验收
+
+每个项目的 README 列出范围、技术、完成步骤和交付物。一次可复现的实验应能从结果找到以下记录：
+
+- **复现输入**：实验 ID、代码版本、设备、驱动与框架、模型版本或文件指纹、精度、请求或张量样例、运行命令。
+- **正确性**：参考实现、预先确定的容差或质量门槛、实际误差、失败样例。算子报告列出 shape 和 dtype，部署报告列出模型输出。
+- **性能证据**：在同一设备和负载上切换一个变量，记录预热、测量次数、原始记录和汇总。分别报告 kernel 耗时、模型或服务耗时。服务报告同时给出首 token 延迟（TTFT）、后续每 token 耗时（TPOT）、输出 token/s 和错误率。
+- **结论边界**：注明设备与负载、调用路径证据、收益或退化，以及可用的回退配置。缺少真机的案例保留“待验证”状态。
+
+旧周计划中的 P1、P2、P3、P4 分别对应当前案例 3、2、1、5。原目录名、任务 ID、脚本路径和历史报告继续用于追溯。原 W49–W52 的稳定性、异机复跑与作品集任务见[原每周计划与验收](../docs/learning-plan-w29-w52.md)。
