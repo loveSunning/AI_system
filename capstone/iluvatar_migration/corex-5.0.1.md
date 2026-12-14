@@ -1,4 +1,8 @@
-# CoreX 5.0.1 + vLLM 0.31.0 下载、启动与验证
+# CoreX Toolkit 5.0.1 启动与可选 vLLM 0.31.0 验证
+
+脚本默认使用 `dev-community-acr-registry.cn-shanghai.cr.aliyuncs.com/dev-community/corex-toolkit:5.0.1_py3.12-corex.5.0.1-ubuntu24.04-x86_64`。已在宿主机加载该镜像时，完成宿主机预检后可直接进入第 2 节。检查已有环境变量和配置文件中的镜像覆盖项。默认以 `privileged` 模式开放宿主机全部设备，包括所有显卡。仅在可信环境使用。需要限制显卡时显式指定 `exact`。
+
+第 1 节的镜像摘要、入口和架构说明仅适用于可选的 vllm-iluvatar 镜像。需要使用该镜像时再执行其拉取或导入步骤。使用 Toolkit 时先确认已安装 vLLM，再执行相关验证。
 
 [返回案例 7](README.md) · [启动脚本](script/run_corex_container.sh) · [推理软件栈](software-stack.md)
 
@@ -30,7 +34,7 @@ sudo ss -ltn 'sport >= :7501 and sport <= :7599'
 
 如果宿主机仍是 4.4.0 或 4.5.0，先保留旧服务、驱动包和恢复方案，在维护窗口按对应卡型的官方驱动包说明进行升级并重新运行预检。脚本不会替换驱动。两套镜像可以保留，但共用宿主机内核驱动，不能据此认定旧服务升级后一定兼容。不要让测试请求占用正在运行旧业务的卡。
 
-### 在线拉取与摘要核验
+### 可选 vllm-iluvatar 镜像的在线拉取与摘要核验
 
 ```bash
 export COREX_IMAGE='dev-community-acr-registry.cn-shanghai.cr.aliyuncs.com/dev-community/vllm-iluvatar:0.31.0_py3.12-corex.5.0.1-ubuntu24.04-x86_64'
@@ -51,7 +55,7 @@ sudo docker pull "$COREX_IMAGE"
 
 ### 离线服务器可选操作
 
-使用标签方式在联网机器核验后导出。把两个文件传到目标机同一目录。目标端加载后脚本默认使用相同标签。归档校验与 Registry 摘要是两种不同校验。
+使用标签方式在联网机器核验后导出。把两个文件传到目标机同一目录。目标端加载后需在启动前执行上面的 `export COREX_IMAGE=...` 指定 vllm-iluvatar 标签。归档校验与 Registry 摘要是两种不同校验。
 
 ```bash
 # 联网端，使用上面在线拉取的标签
@@ -72,15 +76,15 @@ bash -n "$RUN501"
 read -r -p 'AIagent 根目录绝对路径: ' HOST_PROJECT_DIR
 export HOST_PROJECT_DIR
 test -d "$HOST_PROJECT_DIR/script/corex-llvm" && echo 'AIagent 目录有效'
-bash "$RUN501" --dry-run exact
-bash "$RUN501" exact
+bash "$RUN501" --dry-run
+bash "$RUN501"
 ```
 
-最后一条会创建或复用 `corex501_qwen` 并进入 Bash。**退出时运行 `exit`，容器继续运行**。也可以省略 exact。只想执行检查时用以下宿主机命令。
+最后一条会创建或复用 `corex501_qwen` 并进入 Bash。**退出时运行 `exit`，容器继续运行**。执行自定义命令时需写明模式。只想执行检查时用以下宿主机命令。
 
 ```bash
-bash "$RUN501" exact /usr/local/corex/bin/ixsmi
-bash "$RUN501" exact bash -lc 'pwd; ls -ld models script/corex-llvm; vllm --version'
+bash "$RUN501" privileged /usr/local/corex/bin/ixsmi
+bash "$RUN501" privileged bash -lc 'pwd; ls -ld models script/corex-llvm; vllm --version'
 sudo docker port corex501_qwen 7501/tcp
 sudo docker port corex501_qwen 7599/tcp
 sudo docker inspect corex501_qwen --format '{{range .Mounts}}{{println .Source "->" .Destination "rw=" .RW}}{{end}}'
@@ -92,7 +96,7 @@ sudo docker inspect corex501_qwen --format '{{range .Mounts}}{{println .Source "
 |---|---|
 | 项目挂载 | `HOST_PROJECT_DIR` → `/workspace/AIagent`，可读写。工作目录相同，模型仍在 `AIagent/models`。旧容器和新容器会共享实际文件，避免并发写同一日志、PID 文件或权重 |
 | 精确设备 exact | `GPU_DEVICE_IDS=0,1` 和 `/dev/itrctl`，仅映射选定设备。`/usr/src`、`/lib/modules` 同路径只读 |
-| 特权 privileged | 沿用原脚本的全设备权限与 `/dev`、`/usr/src`、`/lib/modules` 读写挂载，不受 GPU_DEVICE_IDS 隔离。只在可信测试环境确有需要时使用 |
+| 特权 privileged（默认） | 沿用原脚本的全设备权限与 `/dev`、`/usr/src`、`/lib/modules` 读写挂载，不受 GPU_DEVICE_IDS 隔离。只在可信测试环境确有需要时使用 |
 | 驱动映射 | 两种模式均按官方宿主机驱动方案增加四个同路径只读文件，即上文的 libcuda.so、libcuda.so.1、libixml.so、ixsmi。保留镜像自身 SDK |
 | 端口 | Docker 发布 `7501-7599:7501-7599`，默认所有宿主机地址。7501–7506 依次为文本生成、Embedding、Reranker、视觉生成、视觉 Embedding、视觉 Reranker。映射本身不会启动这些服务 |
 | 常驻方式 | `--restart unless-stopped`、`--shm-size=32g`、`--pid=host`。模型进程不随常驻容器自动恢复。按业务网络限制端口对外访问 |
@@ -114,15 +118,15 @@ bash "$RUN501" privileged
 export ENV_FILE="$HOME/.corex501-container.env"
 if [[ ! -e "$ENV_FILE" ]]; then
   (umask 077; printf 'HOST_PROJECT_DIR=%q\nGPU_DEVICE_IDS=%q\nCOREX_IMAGE=%q\n' \
-    "$HOST_PROJECT_DIR" "${GPU_DEVICE_IDS:-0,1}" "${COREX_IMAGE:-dev-community-acr-registry.cn-shanghai.cr.aliyuncs.com/dev-community/vllm-iluvatar:0.31.0_py3.12-corex.5.0.1-ubuntu24.04-x86_64}" > "$ENV_FILE")
+    "$HOST_PROJECT_DIR" "${GPU_DEVICE_IDS:-0,1}" "${COREX_IMAGE:-dev-community-acr-registry.cn-shanghai.cr.aliyuncs.com/dev-community/corex-toolkit:5.0.1_py3.12-corex.5.0.1-ubuntu24.04-x86_64}" > "$ENV_FILE")
 fi
 # 新终端从 AI_system 根目录执行
 export RUN501="$PWD/capstone/iluvatar_migration/script/run_corex_container.sh"
 export ENV_FILE="$HOME/.corex501-container.env"
-bash "$RUN501" exact
+bash "$RUN501"
 ```
 
-单卡用户应在保存前执行 `export GPU_DEVICE_IDS=1`。脚本发现已有同名容器的配置签名或镜像 ID 不一致时会拒绝复用，不会自动删除旧容器。
+仅在 `exact` 模式下使用 `GPU_DEVICE_IDS`。例如只使用 1 号卡时，保存前执行 `export GPU_DEVICE_IDS=1`，启动时执行 `bash "$RUN501" exact`。脚本发现已有同名容器的配置签名或镜像 ID 不一致时会拒绝复用，不会自动删除旧容器。
 
 ## 3. 容器内验证
 
@@ -184,7 +188,7 @@ sudo docker exec -it -w /workspace/AIagent corex501_qwen bash
 sudo docker stop corex501_qwen
 sudo docker start corex501_qwen
 # 或直接用同一份配置启动并进入
-bash "$RUN501" exact
+bash "$RUN501"
 ```
 
 需要更换设备、模式、镜像或挂载时，先确认可中断新容器中的任务，再停止、改名保留现场，修改配置后重新创建。不要同时启动占用 7501–7599 的两份容器。
@@ -193,8 +197,8 @@ bash "$RUN501" exact
 sudo docker stop corex501_qwen &&
 sudo docker rename corex501_qwen "corex501_qwen_backup_$(date +%Y%m%d_%H%M%S)"
 # 检查并更新配置后
-bash "$RUN501" --dry-run exact
-bash "$RUN501" exact
+bash "$RUN501" --dry-run
+bash "$RUN501"
 ```
 
 遇到端口冲突检查整个 99 端口范围。遇到扩展导入失败或计算异常，先核对驱动、四个文件挂载、GPU 架构和镜像摘要，再定位模型参数。旧服务仍用其自己的端口和配置。

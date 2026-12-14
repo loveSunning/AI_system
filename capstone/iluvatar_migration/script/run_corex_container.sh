@@ -3,13 +3,14 @@ set -Eeuo pipefail
 
 die() { printf 'ERROR: %s\n' "$*" >&2; exit 1; }
 usage() {
-  echo "Usage: HOST_PROJECT_DIR=/path/to/AIagent bash $0 [--dry-run] [exact|privileged] [command ...]"
+  echo "Usage: HOST_PROJECT_DIR=/path/to/AIagent bash $0 [--dry-run] [privileged|exact] [command ...]"
+  echo "Default: privileged (all host devices). Use exact to restrict GPU access."
   echo "Run from the AIagent root or set HOST_PROJECT_DIR. See ../corex-5.0.1.md."
 }
 
 preview=0
 if [[ ${1:-} == --dry-run ]]; then preview=1; shift; fi
-mode=${1:-exact}
+mode=${1:-privileged}
 if (( $# )); then shift; fi
 case "$mode" in
   -h|--help) usage; exit 0 ;;
@@ -35,7 +36,7 @@ work=${CONTAINER_PROJECT_DIR:-/workspace/AIagent}
 [[ $work == /* && $work != / && $work != *:* && $project != *:* ]] || die "Invalid bind mount path"
 name=${CONTAINER_NAME:-corex501_qwen}
 [[ $name =~ ^[a-zA-Z0-9][a-zA-Z0-9_.-]*$ ]] || die "Invalid container name"
-default_image='dev-community-acr-registry.cn-shanghai.cr.aliyuncs.com/dev-community/vllm-iluvatar:0.31.0_py3.12-corex.5.0.1-ubuntu24.04-x86_64'
+default_image='dev-community-acr-registry.cn-shanghai.cr.aliyuncs.com/dev-community/corex-toolkit:5.0.1_py3.12-corex.5.0.1-ubuntu24.04-x86_64'
 image=${COREX_IMAGE:-$default_image}
 if [[ $mode == exact ]]; then
   image=${EXACT_IMAGE:-$image}
@@ -84,7 +85,7 @@ for f in /usr/local/corex/lib64/{libcuda.so,libcuda.so.1,libixml.so} /usr/local/
   args+=(-v "$f:$f:ro")
 done
 
-# The official OCI image defaults to "vllm serve". Keep the container idle.
+# Keep the container idle regardless of the image entrypoint.
 args+=(--entrypoint /bin/sleep)
 signature=$(printf '%s\0' "${args[@]}" "$image" | sha256sum)
 label=ai_system.corex501.config
@@ -100,7 +101,7 @@ if (( preview )); then
 fi
 
 if [[ $image == "$default_image" && $(uname -m) != x86_64 ]]; then
-  die "The default image requires x86_64 and ivcore11"
+  die "The default image requires x86_64"
 fi
 command -v docker >/dev/null || die "Docker CLI missing"
 engine=(docker)
