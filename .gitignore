@@ -16,3 +16,4 @@ docker/container/.env
 /.venv-quantization/
 /.venv-vllm/
 .env.vllm033
+models/
