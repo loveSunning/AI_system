@@ -1,11 +1,13 @@
 #!/usr/bin/env bash
 set -Eeuo pipefail
 
+default_project=/data01/vic/workspace/tianshu/AI_system
+
 die() { printf 'ERROR: %s\n' "$*" >&2; exit 1; }
 usage() {
-  echo "Usage: HOST_PROJECT_DIR=/path/to/AIagent bash $0 [--dry-run] [privileged|exact] [command ...]"
+  echo "Usage: bash $0 [--dry-run] [privileged|exact] [command ...]"
   echo "Default: privileged (all host devices). Use exact to restrict GPU access."
-  echo "Run from the AIagent root or set HOST_PROJECT_DIR. See ../corex-5.0.1.md."
+  echo "Host project: $default_project (override with HOST_PROJECT_DIR). See ../corex-5.0.1.md."
 }
 
 preview=0
@@ -28,9 +30,8 @@ elif [[ -n ${ENV_FILE:-} ]]; then
   die "Missing ENV_FILE: $env_file"
 fi
 
-# This script lives in AI_system, not under the mounted AIagent tree.
-project=${HOST_PROJECT_DIR:-$PWD}
-[[ -d $project/script/corex-llvm ]] || die "Set HOST_PROJECT_DIR to the AIagent root containing script/corex-llvm"
+project=${HOST_PROJECT_DIR:-$default_project}
+[[ -d $project ]] || die "Missing host directory: $project. Set HOST_PROJECT_DIR to an existing project directory."
 project=$(cd -- "$project" && pwd -P)
 work=${CONTAINER_PROJECT_DIR:-/workspace/AIagent}
 [[ $work == /* && $work != / && $work != *:* && $project != *:* ]] || die "Invalid bind mount path"
