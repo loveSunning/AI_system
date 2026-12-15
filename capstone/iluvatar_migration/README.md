@@ -19,7 +19,7 @@
 
 - [ ] 按[部署指南](doc/corex-5.0.1.md)核对卡型、驱动、可用显存和镜像摘要。计划使用 CoreX 5.0.1、vLLM 0.31.0 与配套插件。确认设备匹配镜像编译目标 `ivcore11`，记录 ixformer 版本和实际导入路径。
 - [ ] 核实权重为 `Qwen/Qwen3-8B`，固定权重版本、tokenizer、聊天模板和生成参数。按[精度对照实验](doc/precision-support.md)建立 FP16 基线，在 ivcore11 上显式设置 `linear.native_backend=original`，避免 Linear 自动转为 INT8 干扰对比。
-- [ ] 确认容器能读取实验代码。启动脚本默认挂载 AIagent，可将实验文件同步到宿主机 `$HOST_PROJECT_DIR/experiments/ilu_ops`，在容器内通过 `/workspace/AIagent/experiments/ilu_ops` 访问。
+- [ ] 确认容器能读取实验代码。启动脚本默认挂载 AI_system，可将实验文件同步到宿主机 `$HOST_PROJECT_DIR/experiments/ilu_ops`，在容器内通过 `/workspace/AI_system/experiments/ilu_ops` 访问。
 - [ ] 实现实验开关 `AI_SYSTEM_ILU_OP`，默认值为 `off`。三个阶段计划分别增加 `add_rms`、`hc_norm` 和 `csa_topk`。每次只启用一项，切换后重启 worker，避免重用旧计算图。
 
 ## 第一阶段 · Qwen3-8B 接入残差加法与 RMSNorm

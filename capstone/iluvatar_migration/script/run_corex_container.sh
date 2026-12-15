@@ -51,7 +51,7 @@ fi
 project=${HOST_PROJECT_DIR:-$default_project}
 [[ -d $project ]] || die "Missing host directory: $project. Set HOST_PROJECT_DIR to an existing project directory."
 project=$(cd -- "$project" && pwd -P)
-work=${CONTAINER_PROJECT_DIR:-/workspace/AIagent}
+work=${CONTAINER_PROJECT_DIR:-/workspace/AI_system}
 [[ $work == /* && $work != / && $work != *:* && $project != *:* ]] || die "Invalid bind mount path"
 name=${CONTAINER_NAME:-corex501_qwen}
 [[ $name =~ ^[a-zA-Z0-9][a-zA-Z0-9_.-]*$ ]] || die "Invalid container name"

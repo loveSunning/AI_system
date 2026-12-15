@@ -33,7 +33,7 @@
 
 - [ ] 按[部署指南](corex-5.0.1.md)检查宿主驱动、设备架构、镜像摘要、插件与 ixformer 版本。确认目标 GPU 匹配镜像的 ivcore11 编译目标。记录测试时每张卡的可用显存。
 - [ ] 确认实际权重为 `Qwen/Qwen3-8B`，记录 revision、tokenizer、模板、dtype、量化和并行配置。使用 7501 端口完成一次非空生成。不要只看 API 别名。
-- [ ] 把插件开发副本或候选扩展放在容器可读路径。现有脚本只挂载 AIagent 项目，AI_system 中的源码不会自动出现在容器内。可将本次实验文件同步到宿主机 `$HOST_PROJECT_DIR/experiments/ilu_ops`，容器对应 `/workspace/AIagent/experiments/ilu_ops`。保留原始镜像及依赖清单。
+- [ ] 把插件开发副本或候选扩展放在容器可读路径。启动脚本默认将 AI_system 项目挂载到容器内。可将本次实验文件同步到宿主机 `$HOST_PROJECT_DIR/experiments/ilu_ops`，容器对应 `/workspace/AI_system/experiments/ilu_ops`。保留原始镜像及依赖清单。
 - [ ] 建立共用测试程序。A 为未改动的默认实现，B 为候选内核，另有 FP32 数学参考。每次用相同输入的独立副本运行。记录阶段、形状、执行分支、kernel 名、回退原因、数值误差、耗时和峰值显存。
 - [ ] 约定实验开关 `AI_SYSTEM_ILU_OP=off|add_rms|hc_norm|csa_topk`。这是本计划待实现的开关，默认 off。所有 worker 启动前读取，同一次运行只开启一个候选。修改开关后重启 worker，避免复用旧捕获图。
 

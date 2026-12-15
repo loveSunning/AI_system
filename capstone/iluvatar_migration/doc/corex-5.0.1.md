@@ -77,7 +77,7 @@ bash -n "$RUN501"
 
 ### 方式一：使用默认目录
 
-默认将宿主机的 `/data01/vic/workspace/tianshu/AI_system` 读写挂载到容器内的 `/workspace/AIagent`。
+默认将宿主机的 `/data01/vic/workspace/tianshu/AI_system` 读写挂载到容器内的 `/workspace/AI_system`。
 
 ```bash
 bash "$RUN501" --dry-run
@@ -86,7 +86,7 @@ bash "$RUN501"
 
 ### 方式二：只传宿主机目录
 
-将 `/data02/vic/AI_system` 换成宿主机上已存在的项目目录。以下设置仅对这一次启动生效，容器内仍使用 `/workspace/AIagent`。
+将 `/data02/vic/AI_system` 换成宿主机上已存在的项目目录。以下设置仅对这一次启动生效，容器内仍使用 `/workspace/AI_system`。
 
 ```bash
 HOST_PROJECT_DIR="/data02/vic/AI_system" bash "$RUN501"
@@ -94,11 +94,11 @@ HOST_PROJECT_DIR="/data02/vic/AI_system" bash "$RUN501"
 
 ### 方式三：同时指定宿主机目录和容器内目录
 
-用 `export` 让当前终端的预览、启动和后续检查使用相同配置。容器内目录也是进入容器后的工作目录，须使用绝对路径。下例中模型位于容器内的 `/workspace/AI_system/models`。后续示例中的 `/workspace/AIagent` 也要相应替换。
+用 `export` 让当前终端的预览、启动和后续检查使用相同配置。容器内目录也是进入容器后的工作目录，须使用绝对路径。下例中模型位于容器内的 `/workspace/custom/models`。后续示例中的 `/workspace/AI_system` 也要相应替换。
 
 ```bash
 export HOST_PROJECT_DIR="/data02/vic/AI_system"
-export CONTAINER_PROJECT_DIR="/workspace/AI_system"
+export CONTAINER_PROJECT_DIR="/workspace/custom"
 bash "$RUN501" --dry-run
 bash "$RUN501"
 ```
@@ -162,7 +162,7 @@ bash "$RUN501" privileged
 export ENV_FILE="$HOME/.corex501-container.env"
 if [[ ! -e "$ENV_FILE" ]]; then
   (umask 077; printf 'HOST_PROJECT_DIR=%q\nCONTAINER_PROJECT_DIR=%q\nGPU_DEVICE_IDS=%q\nCOREX_IMAGE=%q\n' \
-    "${HOST_PROJECT_DIR:-/data01/vic/workspace/tianshu/AI_system}" "${CONTAINER_PROJECT_DIR:-/workspace/AIagent}" \
+    "${HOST_PROJECT_DIR:-/data01/vic/workspace/tianshu/AI_system}" "${CONTAINER_PROJECT_DIR:-/workspace/AI_system}" \
     "${GPU_DEVICE_IDS:-0,1}" "${COREX_IMAGE:-dev-community-acr-registry.cn-shanghai.cr.aliyuncs.com/dev-community/vllm-iluvatar:0.31.0_py3.12-corex.5.0.1-ubuntu24.04-x86_64}" > "$ENV_FILE")
 fi
 # 新终端从 AI_system 根目录执行
@@ -178,7 +178,7 @@ bash "$RUN501"
 在新容器 Bash 执行。预期看到匹配的 0.31.x、天数平台、适配的编译目标和 GPU 计算结果。与宿主机 ixsmi 对照实际卡号，单卡映射后容器内逻辑编号可能变化。
 
 ```bash
-cd /workspace/AIagent
+cd /workspace/AI_system
 /usr/local/corex/bin/ixsmi
 python3 -m pip show vllm vllm-iluvatar torch triton ixformer
 python3 - <<'PY'
@@ -203,8 +203,8 @@ PY
 # 容器内，前台运行，按 Ctrl+C 停止
 read -rs -p 'API Key: ' VLLM_API_KEY; echo
 export VLLM_API_KEY
-test -s /workspace/AIagent/models/Qwen3-8B/config.json && test -n "$VLLM_API_KEY" && \
-CUDA_VISIBLE_DEVICES=0 vllm serve /workspace/AIagent/models/Qwen3-8B \
+test -s /workspace/AI_system/models/Qwen3-8B/config.json && test -n "$VLLM_API_KEY" && \
+CUDA_VISIBLE_DEVICES=0 vllm serve /workspace/AI_system/models/Qwen3-8B \
   --served-model-name qwen3-8b --host 0.0.0.0 --port 7501 \
   --dtype float16 --tensor-parallel-size 1 --max-model-len 4096 \
   --max-num-seqs 1 --gpu-memory-utilization 0.85 --enforce-eager
@@ -229,7 +229,7 @@ unset VLLM_API_KEY
 ```bash
 # 宿主机，默认容器名
 sudo docker ps -a --filter name=corex501_qwen
-sudo docker exec -it -w /workspace/AIagent corex501_qwen bash
+sudo docker exec -it -w /workspace/AI_system corex501_qwen bash
 sudo docker stop corex501_qwen
 sudo docker start corex501_qwen
 # 或直接用同一份配置启动并进入

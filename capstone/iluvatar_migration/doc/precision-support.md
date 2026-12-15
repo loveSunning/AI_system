@@ -145,7 +145,7 @@ PY
 适用于已确认 ivcore11、目标 GPU 空闲、原始非量化 Qwen3-8B、插件实现与此标签一致的环境。先停止占用 7501 的同名实验服务。容器内运行下列 Bash，默认只在容器回环地址监听；在同一容器另开终端发请求。每次 Ctrl+C 停止当前服务后再运行下一组。
 
 ```bash
-MODEL=/workspace/AIagent/models/Qwen3-8B
+MODEL=/workspace/AI_system/models/Qwen3-8B
 unset VLLM_ILU_FLASH_ATTN_QUANT_TYPE VLLM_ILU_FLASH_ATTN_V_SCALE_PATH VLLM_ILU_MLA_ATTN_QUANT_TYPE
 ORIGINAL='{"ilu_compute":{"schema_version":1,"linear":{"native_backend":"original"}}}'
 INT8='{"ilu_compute":{"schema_version":1,"linear":{"native_backend":"w8a8_int8"}}}'
