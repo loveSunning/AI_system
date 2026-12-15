@@ -2,16 +2,34 @@
 set -Eeuo pipefail
 
 default_project=/data01/vic/workspace/tianshu/AI_system
+default_image='dev-community-acr-registry.cn-shanghai.cr.aliyuncs.com/dev-community/vllm-iluvatar:0.31.0_py3.12-corex.5.0.1-ubuntu24.04-x86_64'
 
 die() { printf 'ERROR: %s\n' "$*" >&2; exit 1; }
 usage() {
-  echo "Usage: bash $0 [--dry-run] [privileged|exact] [command ...]"
+  echo "Usage: bash $0 [--dry-run] [--image IMAGE] [privileged|exact] [command ...]"
+  echo "Default image: $default_image"
   echo "Default: privileged (all host devices). Use exact to restrict GPU access."
-  echo "Host project: $default_project (override with HOST_PROJECT_DIR). See ../corex-5.0.1.md."
+  echo "Host project: $default_project (override with HOST_PROJECT_DIR). See ../doc/corex-5.0.1.md."
 }
 
 preview=0
-if [[ ${1:-} == --dry-run ]]; then preview=1; shift; fi
+cli_image=
+while (( $# )); do
+  case "$1" in
+    --dry-run) preview=1 ;;
+    --image|--image=*)
+      if [[ $1 == --image ]]; then
+        shift
+        cli_image=${1:-}
+      else
+        cli_image=${1#--image=}
+      fi
+      [[ -n $cli_image && $cli_image != -* ]] || die "--image requires an image reference"
+      ;;
+    *) break ;;
+  esac
+  shift
+done
 mode=${1:-privileged}
 if (( $# )); then shift; fi
 case "$mode" in
@@ -37,13 +55,13 @@ work=${CONTAINER_PROJECT_DIR:-/workspace/AIagent}
 [[ $work == /* && $work != / && $work != *:* && $project != *:* ]] || die "Invalid bind mount path"
 name=${CONTAINER_NAME:-corex501_qwen}
 [[ $name =~ ^[a-zA-Z0-9][a-zA-Z0-9_.-]*$ ]] || die "Invalid container name"
-default_image='dev-community-acr-registry.cn-shanghai.cr.aliyuncs.com/dev-community/corex-toolkit:5.0.1_py3.12-corex.5.0.1-ubuntu24.04-x86_64'
 image=${COREX_IMAGE:-$default_image}
 if [[ $mode == exact ]]; then
   image=${EXACT_IMAGE:-$image}
 else
   image=${PRIVILEGED_IMAGE:-$image}
 fi
+image=${cli_image:-$image}
 [[ $image != -* && $image != *[[:space:]]* ]] || die "Invalid image"
 
 args=(--name "$name" --restart unless-stopped --shm-size=32g --pid=host

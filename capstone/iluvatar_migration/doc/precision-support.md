@@ -1,6 +1,6 @@
 # 天数智芯 GPU 精度支持与 vLLM 选型
 
-[案例 7](README.md) · [CoreX 5.0.1 环境](corex-5.0.1.md) · [模型兼容性](model-compatibility.md) · [三阶段实验](operator-migration-plan.md)
+[案例 7](../README.md) · [CoreX 5.0.1 环境](corex-5.0.1.md) · [模型兼容性](model-compatibility.md) · [三阶段实验](operator-migration-plan.md)
 
 **先确认卡型，再选择精度。** 现有环境只知道是两张 32 GiB 卡，不能据此认定型号。已选 Docker 镜像的编译目标为 ivcore11，仍须与物理卡核对。本文以 2026-12-14 核对的 [vllm-iluvatar v0.31.0 正式标签](https://github.com/Deep-Spark/vllm-iluvatar/blob/v0.31.0/README.md) 为准，分析对象是大模型推理。旧版 CoreX 4.x、FlagOS、训练框架和更新的 main 分支需要各自核验。以下结果来自规格与源码，尚无目标卡实测。
 

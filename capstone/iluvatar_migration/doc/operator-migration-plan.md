@@ -1,6 +1,6 @@
 # 案例 7 · 三阶段 vLLM 算子改造计划
 
-[返回目录](README.md) · [环境部署](corex-5.0.1.md) · [软件栈](software-stack.md) · [算子接入](iluvatar-operators.md) · [模型兼容性](model-compatibility.md)
+[返回目录](../README.md) · [环境部署](corex-5.0.1.md) · [软件栈](software-stack.md) · [算子接入](iluvatar-operators.md) · [模型兼容性](model-compatibility.md)
 
 **当前状态：待实施。** 目标是在天数 GPU 上依次完成三个可切换、可验证、可回退的 vLLM 算子改造。每次只更换一个计算入口，保留厂商实现作为对照。开发基线为 CoreX 5.0.1、vLLM 0.31.0 和 [vllm-iluvatar 源码快照 329e8612](https://github.com/Deep-Spark/vllm-iluvatar/blob/329e8612db11a42b83aab40e70855b7a7ec049db/README.md)。先对照实际镜像源码，若版本有差异，记录真实调用点和提交号。
 
@@ -39,7 +39,7 @@
 
 ## 阶段 1 · Qwen3-8B 接入简单融合算子
 
-**任务**　从[案例 2](../kernel_training/README.md)复用残差加法和 RMSNorm 的参考逻辑。首个目标是 [Qwen3DecoderLayer.post_attention_layernorm](https://github.com/vllm-project/vllm/blob/v0.31.0/vllm/model_executor/models/qwen3.py#L231)，它接收显式 residual，适合核对双输出。[Qwen3-8B 配置](https://huggingface.co/Qwen/Qwen3-8B/blob/main/config.json)给出 H=4096、ε=1e-6。
+**任务**　从[案例 2](../../kernel_training/README.md)复用残差加法和 RMSNorm 的参考逻辑。首个目标是 [Qwen3DecoderLayer.post_attention_layernorm](https://github.com/vllm-project/vllm/blob/v0.31.0/vllm/model_executor/models/qwen3.py#L231)，它接收显式 residual，适合核对双输出。[Qwen3-8B 配置](https://huggingface.co/Qwen/Qwen3-8B/blob/main/config.json)给出 H=4096、ε=1e-6。
 
 1. **确认入口。** 先用 eager 执行一轮 Prefill 和连续 Decode，在 [IR 提供者](https://github.com/Deep-Spark/vllm-iluvatar/blob/329e8612db11a42b83aab40e70855b7a7ec049db/vllm_iluvatar/kernels/ilu_ops.py#L54)与设备轨迹确认调用。记录 [IluPlatform 优先级](https://github.com/Deep-Spark/vllm-iluvatar/blob/329e8612db11a42b83aab40e70855b7a7ec049db/vllm_iluvatar/platforms/ilu_platform.py#L239)。如果走其它包装，按实际调用点接入。
 2. **实现候选。** 用一个 Triton 或 CoreX C++ 内核完成逐行加法、FP32 平方和归约、归一化和乘权重。输出顺序为归一化结果、更新后残差。按原实现验证加法舍入时机、输入是否原地更新以及返回张量的别名。

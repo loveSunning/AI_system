@@ -6,7 +6,7 @@
 
 ## 当前落地内容
 
-- [天数智芯 GPU 算子开发与 vLLM 接入指南](capstone/iluvatar_migration/iluvatar-operators.md)及 [Qwen3.8 与 DeepSeek-V4-Flash 兼容性分析](capstone/iluvatar_migration/model-compatibility.md)。
+- [天数智芯 GPU 算子开发与 vLLM 接入指南](capstone/iluvatar_migration/doc/iluvatar-operators.md)及 [Qwen3.8 与 DeepSeek-V4-Flash 兼容性分析](capstone/iluvatar_migration/doc/model-compatibility.md)。
 - 跨 Windows / Linux 的 CMake 工程骨架。
 - 4090 / 5060 两套显卡架构配置：
   - `RTX 4090 -> Ada Lovelace -> sm_89`

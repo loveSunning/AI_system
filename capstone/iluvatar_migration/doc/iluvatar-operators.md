@@ -1,6 +1,6 @@
 # 天数智芯 GPU 算子开发与 vLLM 接入指南
 
-[返回案例 7](README.md) · [Qwen3.8 与 DeepSeek-V4-Flash 的算子兼容、限制和优化实验](model-compatibility.md)
+[返回案例 7](../README.md) · [Qwen3.8 与 DeepSeek-V4-Flash 的算子兼容、限制和优化实验](model-compatibility.md)
 
 面向 Qwen、DeepSeek 推理开发者。分析日期 2026-12-14，依据 [Deep-Spark/vllm-iluvatar 固定源码](https://github.com/Deep-Spark/vllm-iluvatar/blob/329e8612db11a42b83aab40e70855b7a7ec049db/README.md) 的 main 快照 `329e8612db11a42b83aab40e70855b7a7ec049db`。下文的源码链接均固定到该提交。本文是源码审查，未在天数 GPU 上跑性能或精度测试。
 

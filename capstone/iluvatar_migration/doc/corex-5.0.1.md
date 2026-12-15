@@ -1,10 +1,10 @@
-# CoreX Toolkit 5.0.1 启动与可选 vLLM 0.31.0 验证
+# CoreX 5.0.1 与 vllm-iluvatar 0.31.0 启动和验证
 
-脚本默认使用 `dev-community-acr-registry.cn-shanghai.cr.aliyuncs.com/dev-community/corex-toolkit:5.0.1_py3.12-corex.5.0.1-ubuntu24.04-x86_64`。已在宿主机加载该镜像时，完成宿主机预检后可直接进入第 2 节。检查已有环境变量和配置文件中的镜像覆盖项。默认以 `privileged` 模式开放宿主机全部设备，包括所有显卡。仅在可信环境使用。需要限制显卡时显式指定 `exact`。
+脚本默认使用 `dev-community-acr-registry.cn-shanghai.cr.aliyuncs.com/dev-community/vllm-iluvatar:0.31.0_py3.12-corex.5.0.1-ubuntu24.04-x86_64`。已在宿主机加载该镜像时，完成宿主机预检后可直接进入第 2 节。检查已有环境变量和配置文件中的镜像覆盖项。默认以 `privileged` 模式开放宿主机全部设备，包括所有显卡。仅在可信环境使用。需要限制显卡时显式指定 `exact`。
 
-第 1 节的镜像摘要、入口和架构说明仅适用于可选的 vllm-iluvatar 镜像。需要使用该镜像时再执行其拉取或导入步骤。使用 Toolkit 时先确认已安装 vLLM，再执行相关验证。
+第 1 节的镜像摘要、入口和架构说明仅适用于默认镜像。旧配置文件若指定了 Toolkit，请更新或删除其中的镜像设置，也可按第 2 节用 `--image` 覆盖。
 
-[返回案例 7](README.md) · [启动脚本](script/run_corex_container.sh) · [推理软件栈](software-stack.md)
+[返回案例 7](../README.md) · [启动脚本](../script/run_corex_container.sh) · [推理软件栈](software-stack.md)
 
 以下命令在天数 GPU **Linux 宿主机的 Bash** 中执行，标明“容器内”的除外。宿主机已安装 Docker，且能访问本地 Docker 守护进程。示例使用 sudo，已有权限时可省略。脚本常驻容器并进入 Shell，模型服务需要另行启动。
 
@@ -34,7 +34,7 @@ sudo ss -ltn 'sport >= :7501 and sport <= :7599'
 
 如果宿主机仍是 4.4.0 或 4.5.0，先保留旧服务、驱动包和恢复方案，在维护窗口按对应卡型的官方驱动包说明进行升级并重新运行预检。脚本不会替换驱动。两套镜像可以保留，但共用宿主机内核驱动，不能据此认定旧服务升级后一定兼容。不要让测试请求占用正在运行旧业务的卡。
 
-### 可选 vllm-iluvatar 镜像的在线拉取与摘要核验
+### 默认镜像的在线拉取与摘要核验
 
 ```bash
 export COREX_IMAGE='dev-community-acr-registry.cn-shanghai.cr.aliyuncs.com/dev-community/vllm-iluvatar:0.31.0_py3.12-corex.5.0.1-ubuntu24.04-x86_64'
@@ -55,7 +55,7 @@ sudo docker pull "$COREX_IMAGE"
 
 ### 离线服务器可选操作
 
-使用标签方式在联网机器核验后导出。把两个文件传到目标机同一目录。目标端加载后需在启动前执行上面的 `export COREX_IMAGE=...` 指定 vllm-iluvatar 标签。归档校验与 Registry 摘要是两种不同校验。
+使用标签方式在联网机器核验后导出。把两个文件传到目标机同一目录。目标端加载相同标签后可直接按默认配置启动。归档校验与 Registry 摘要是两种不同校验。
 
 ```bash
 # 联网端，使用上面在线拉取的标签
@@ -66,9 +66,9 @@ sudo sha256sum corex501-vllm031.tar > corex501-vllm031.tar.sha256
 sudo sha256sum -c corex501-vllm031.tar.sha256 && sudo docker load -i corex501-vllm031.tar
 ```
 
-## 2. 传入挂载目录并启动
+## 2. 选择镜像、传入挂载目录并启动
 
-在 AI_system 仓库根目录设置脚本路径，然后从下面三种方式中选择一种。**挂载目录通过环境变量传入，写在 `bash` 前面**。脚本名后的参数用于选择启动模式和执行命令。
+在 AI_system 仓库根目录设置脚本路径，然后从下面三种方式中选择一种。**挂载目录通过环境变量传入，写在 `bash` 前面**。镜像参数写在脚本名之后、启动模式之前。
 
 ```bash
 export RUN501="$PWD/capstone/iluvatar_migration/script/run_corex_container.sh"
@@ -104,6 +104,21 @@ bash "$RUN501"
 ```
 
 如果脚本同目录的 `.env` 或 `ENV_FILE` 指定的文件中给同名变量赋值，可能覆盖命令行传入的路径。请在预览中核对 `-v` 和 `-w`。已有同名容器更换挂载目录时，按第 4 节保留旧容器并重新创建。
+
+### 可选：传入其他镜像
+
+省略 `--image` 时，脚本依次读取当前模式的 `PRIVILEGED_IMAGE` 或 `EXACT_IMAGE`、`COREX_IMAGE`，最后使用默认的 vllm-iluvatar 0.31.0。显式传入的 `--image` 优先级最高，支持标签或摘要。下面以 Toolkit 为例，按需替换镜像地址和宿主机目录。
+
+```bash
+IMAGE='dev-community-acr-registry.cn-shanghai.cr.aliyuncs.com/dev-community/corex-toolkit:5.0.1_py3.12-corex.5.0.1-ubuntu24.04-x86_64'
+export HOST_PROJECT_DIR="/data01/vic/workspace/tianshu/AI_system"
+bash "$RUN501" --dry-run --image "$IMAGE"
+bash "$RUN501" --image "$IMAGE"
+# 退出容器后，在宿主机用同一镜像执行检查
+bash "$RUN501" --image "$IMAGE" privileged /usr/local/corex/bin/ixsmi
+```
+
+`--image` 只对本次调用生效。后续复用该容器时也要带上相同参数，或将镜像引用保存到 `COREX_IMAGE`。Toolkit 需另行准备 vLLM 才能执行第 3 节的推理验证。切换已有同名容器的镜像请参阅第 4 节。
 
 ### 核对实际挂载
 
@@ -148,7 +163,7 @@ export ENV_FILE="$HOME/.corex501-container.env"
 if [[ ! -e "$ENV_FILE" ]]; then
   (umask 077; printf 'HOST_PROJECT_DIR=%q\nCONTAINER_PROJECT_DIR=%q\nGPU_DEVICE_IDS=%q\nCOREX_IMAGE=%q\n' \
     "${HOST_PROJECT_DIR:-/data01/vic/workspace/tianshu/AI_system}" "${CONTAINER_PROJECT_DIR:-/workspace/AIagent}" \
-    "${GPU_DEVICE_IDS:-0,1}" "${COREX_IMAGE:-dev-community-acr-registry.cn-shanghai.cr.aliyuncs.com/dev-community/corex-toolkit:5.0.1_py3.12-corex.5.0.1-ubuntu24.04-x86_64}" > "$ENV_FILE")
+    "${GPU_DEVICE_IDS:-0,1}" "${COREX_IMAGE:-dev-community-acr-registry.cn-shanghai.cr.aliyuncs.com/dev-community/vllm-iluvatar:0.31.0_py3.12-corex.5.0.1-ubuntu24.04-x86_64}" > "$ENV_FILE")
 fi
 # 新终端从 AI_system 根目录执行
 export RUN501="$PWD/capstone/iluvatar_migration/script/run_corex_container.sh"

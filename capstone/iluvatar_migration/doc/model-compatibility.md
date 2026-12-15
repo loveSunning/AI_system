@@ -1,6 +1,6 @@
 # Qwen3.8 与 DeepSeek-V4-Flash 在天数智芯上的算子兼容与优化
 
-[返回案例 7](README.md) · [算子开发与 vLLM 接入指南](iluvatar-operators.md)
+[返回案例 7](../README.md) · [算子开发与 vLLM 接入指南](iluvatar-operators.md)
 
 核查日期 2026-12-14。以下按官方原始检查点分析，2.4T 型号采用正式名称 Qwen3.8-2.4T-A95B。DeepSeek 采用 DeepSeek-V4-Flash，Base、0731、Pro 和 V4.1 要单独验收。插件依据 [vllm-iluvatar main 的固定提交](https://github.com/Deep-Spark/vllm-iluvatar/blob/329e8612db11a42b83aab40e70855b7a7ec049db/README.md) `329e8612`，没有在目标卡上运行。文中“有实现”指能追到代码，不保证任一设备、精度或拓扑均可用。
 

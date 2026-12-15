@@ -1,6 +1,6 @@
 # vllm-iluvatar v0.31.0 插件架构与 Flash-Next 依赖导读
 
-[返回案例 7](README.md) · [从请求到 GPU](software-stack.md) · [精度选择](precision-support.md) · [三阶段改造任务](operator-migration-plan.md)
+[返回案例 7](../README.md) · [从请求到 GPU](software-stack.md) · [精度选择](precision-support.md) · [三阶段改造任务](operator-migration-plan.md)
 
 按 [v0.31.0 标签](https://github.com/Deep-Spark/vllm-iluvatar/tree/v0.31.0/vllm_iluvatar)（提交 `4abbacc7`）阅读，配合上游 vLLM 0.31.0。核对日期 2026-12-14。本文讨论源码中的分发条件，实际镜像仍需以导入路径、启动配置和设备轨迹核对。
 

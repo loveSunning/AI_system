@@ -1,6 +1,6 @@
 # 案例 7 · 天数智芯 GPU 算子与模型迁移
 
-**优先级为三级，当前待实施。** [返回项目总览](../README.md) · [详细任务与验收清单](operator-migration-plan.md)
+**优先级为三级，当前待实施。** [返回项目总览](../README.md) · [详细任务与验收清单](doc/operator-migration-plan.md)
 
 在天数智芯 GPU 上依次改造三个 vLLM 算子。先用 Qwen3-8B 验证自定义算子能随真实请求执行和回退，再用 Qwen3.8-Flash-Next 验证多路残差融合，最后处理 DeepSeek-V4-Flash 的变长稀疏索引与缓存复用。每阶段只替换一个计算入口，保留厂商实现作为对照。
 
@@ -17,8 +17,8 @@
 
 ## 开始前的检查
 
-- [ ] 按[部署指南](corex-5.0.1.md)核对卡型、驱动、可用显存和镜像摘要。计划使用 CoreX 5.0.1、vLLM 0.31.0 与配套插件。确认设备匹配镜像编译目标 `ivcore11`，记录 ixformer 版本和实际导入路径。
-- [ ] 核实权重为 `Qwen/Qwen3-8B`，固定权重版本、tokenizer、聊天模板和生成参数。按[精度对照实验](precision-support.md)建立 FP16 基线，在 ivcore11 上显式设置 `linear.native_backend=original`，避免 Linear 自动转为 INT8 干扰对比。
+- [ ] 按[部署指南](doc/corex-5.0.1.md)核对卡型、驱动、可用显存和镜像摘要。计划使用 CoreX 5.0.1、vLLM 0.31.0 与配套插件。确认设备匹配镜像编译目标 `ivcore11`，记录 ixformer 版本和实际导入路径。
+- [ ] 核实权重为 `Qwen/Qwen3-8B`，固定权重版本、tokenizer、聊天模板和生成参数。按[精度对照实验](doc/precision-support.md)建立 FP16 基线，在 ivcore11 上显式设置 `linear.native_backend=original`，避免 Linear 自动转为 INT8 干扰对比。
 - [ ] 确认容器能读取实验代码。启动脚本默认挂载 AIagent，可将实验文件同步到宿主机 `$HOST_PROJECT_DIR/experiments/ilu_ops`，在容器内通过 `/workspace/AIagent/experiments/ilu_ops` 访问。
 - [ ] 实现实验开关 `AI_SYSTEM_ILU_OP`，默认值为 `off`。三个阶段计划分别增加 `add_rms`、`hc_norm` 和 `csa_topk`。每次只启用一项，切换后重启 worker，避免重用旧计算图。
 
@@ -61,11 +61,11 @@
 
 ## 配套文档
 
-- [三阶段算子改造计划：Qwen3-8B → Qwen3.8-Flash-Next → DeepSeek-V4-Flash](operator-migration-plan.md)
-- [CoreX 5.0.1 镜像下载、容器启动与推理验证](corex-5.0.1.md) · [启动脚本](script/run_corex_container.sh)
-- [天数智芯推理软件栈，从 vLLM 请求到 GPU 执行](software-stack.md)
-- [vllm-iluvatar v0.31.0 插件架构、跨硬件适配与 Flash-Next 依赖导读](plugin-architecture.md)
-- [天数智芯 GPU 精度支持与 vLLM 选型](precision-support.md)，含硬件与算子精度、权重转换、KV 缓存和同卡对照命令。
-- [天数智芯 GPU 算子开发与 vLLM 接入指南](iluvatar-operators.md)
-- [Qwen3.8-Flash-Next、2.4T-A95B 与 DeepSeek-V4-Flash 兼容性分析](model-compatibility.md)
+- [三阶段算子改造计划：Qwen3-8B → Qwen3.8-Flash-Next → DeepSeek-V4-Flash](doc/operator-migration-plan.md)
+- [CoreX 5.0.1 镜像下载、容器启动与推理验证](doc/corex-5.0.1.md) · [启动脚本](script/run_corex_container.sh)
+- [天数智芯推理软件栈，从 vLLM 请求到 GPU 执行](doc/software-stack.md)
+- [vllm-iluvatar v0.31.0 插件架构、跨硬件适配与 Flash-Next 依赖导读](doc/plugin-architecture.md)
+- [天数智芯 GPU 精度支持与 vLLM 选型](doc/precision-support.md)，含硬件与算子精度、权重转换、KV 缓存和同卡对照命令。
+- [天数智芯 GPU 算子开发与 vLLM 接入指南](doc/iluvatar-operators.md)
+- [Qwen3.8-Flash-Next、2.4T-A95B 与 DeepSeek-V4-Flash 兼容性分析](doc/model-compatibility.md)
 - [天数智芯开发者文档](https://developer.iluvatar.com/docs)
