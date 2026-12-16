@@ -1,8 +1,10 @@
-# 案例 7 · 三阶段 vLLM 算子改造计划
+# 案例 7 · 四阶段 vLLM 算子改造计划
 
 [返回目录](../README.md) · [环境部署](corex-5.0.1.md) · [软件栈](software-stack.md) · [算子接入](iluvatar-operators.md) · [模型兼容性](model-compatibility.md)
 
-**当前状态：待实施。** 目标是在天数 GPU 上依次完成三个可切换、可验证、可回退的 vLLM 算子改造。每次只更换一个计算入口，保留厂商实现作为对照。开发基线为 CoreX 5.0.1、vLLM 0.31.0 和 [vllm-iluvatar 源码快照 329e8612](https://github.com/Deep-Spark/vllm-iluvatar/blob/329e8612db11a42b83aab40e70855b7a7ec049db/README.md)。先对照实际镜像源码，若版本有差异，记录真实调用点和提交号。
+**第一阶段进行中。** [Fused Add RMSNorm 独立算子](../experiments/01_add_rms/README.md)已通过 NVIDIA 本机回归，待做 CoreX 实机、插件和整模验收。
+
+目标是在天数 GPU 上依次完成四个可切换、可验证、可回退的 vLLM 算子改造。每次只更换一个计算入口，保留厂商实现作为对照。开发基线为 CoreX 5.0.1、vLLM 0.31.0 和 [vllm-iluvatar 源码快照 329e8612](https://github.com/Deep-Spark/vllm-iluvatar/blob/329e8612db11a42b83aab40e70855b7a7ec049db/README.md)。先对照实际镜像源码，若版本有差异，记录真实调用点和提交号。
 
 ## 去哪个仓库找代码
 
@@ -13,10 +15,11 @@
 | 阶段 | 可修改的插件入口 | 证据边界 |
 |---|---|---|
 | 1 | [归一化 IR 提供者](https://github.com/Deep-Spark/vllm-iluvatar/blob/e4cf1cf048624bac6c2f923edb6333351c2fe370/vllm_iluvatar/kernels/ilu_ops.py) | 先验证 Qwen3-8B 的带残差路径是否命中 |
-| 2 | [Flash-Next 配置](https://github.com/Deep-Spark/vllm-iluvatar/blob/e4cf1cf048624bac6c2f923edb6333351c2fe370/examples/iluvatar-runtime-quant/Qwen/Qwen3.8-Flash-Next/fp8-inline.yaml)对应 qwen4_exp_text，见 [HC 调用点](https://github.com/Deep-Spark/vllm-iluvatar/blob/e4cf1cf048624bac6c2f923edb6333351c2fe370/vllm_iluvatar/models/qwen4_exp/hyperconnection.py#L163) | 插件提供模型适配及包装，原始融合计算调用 ixformer |
-| 3 | [V4-Flash 模型](https://github.com/Deep-Spark/vllm-iluvatar/blob/e4cf1cf048624bac6c2f923edb6333351c2fe370/vllm_iluvatar/models/deepseek_v4/model.py#L2)和 [Decode 索引更新](https://github.com/Deep-Spark/vllm-iluvatar/blob/e4cf1cf048624bac6c2f923edb6333351c2fe370/vllm_iluvatar/models/deepseek_v4/fp8_attention.py#L449) | 原始混合精度路径调用 ixformer；转换权重可能走其它分支 |
+| 2 | [IluFlashAttentionImpl.forward 的缓存写入与 Prefill 分支](https://github.com/Deep-Spark/vllm-iluvatar/blob/e4cf1cf048624bac6c2f923edb6333351c2fe370/vllm_iluvatar/v1/attention/backends/ilu_flash_attn.py#L1051-L1096) | 原分支通过 `flash_attn_varlen_func` 读取分页 KV。候选只在当前输入包含完整 K/V 时直接读取输入张量 |
+| 3 | [Flash-Next 配置](https://github.com/Deep-Spark/vllm-iluvatar/blob/e4cf1cf048624bac6c2f923edb6333351c2fe370/examples/iluvatar-runtime-quant/Qwen/Qwen3.8-Flash-Next/fp8-inline.yaml)对应 qwen4_exp_text，见 [HC 调用点](https://github.com/Deep-Spark/vllm-iluvatar/blob/e4cf1cf048624bac6c2f923edb6333351c2fe370/vllm_iluvatar/models/qwen4_exp/hyperconnection.py#L163) | 插件提供模型适配及包装，原始融合计算调用 ixformer |
+| 4 | [V4-Flash 模型](https://github.com/Deep-Spark/vllm-iluvatar/blob/e4cf1cf048624bac6c2f923edb6333351c2fe370/vllm_iluvatar/models/deepseek_v4/model.py#L2)和 [Decode 索引更新](https://github.com/Deep-Spark/vllm-iluvatar/blob/e4cf1cf048624bac6c2f923edb6333351c2fe370/vllm_iluvatar/models/deepseek_v4/fp8_attention.py#L449) | 原始混合精度路径调用 ixformer；转换权重可能走其它分支 |
 
-阶段二、三先在插件调用点旁接入自研实现，原库作为对照。若要直接修改厂商内核内部算法，需另行取得对应版本的 ixformer 源码。插件存在调用点不能证明镜像内已包含相同代码，也不能替代目标卡整模实测。
+阶段二至四先在插件调用点旁接入自研实现，原库作为对照。若要直接修改厂商内核内部算法，需另行取得对应版本的 ixformer 源码。插件存在调用点不能证明镜像内已包含相同代码，也不能替代目标卡整模实测。
 
 ## 里程碑与执行顺序
 
@@ -24,18 +27,19 @@
 |---|---|---|---|
 | 准备 | 1–2 人日 | 固定镜像、设备、权重及测量脚本 | 原版 Qwen3-8B 正常生成，能取得同卡基线 |
 | 1 | 3–5 人日 | Qwen3-8B · Fused Add RMSNorm | 自定义内核在真实 vLLM 请求中执行，残差正确，开关可退回原版 |
-| 2 | 5–7 人日 | Qwen3.8-Flash-Next · HC Combine + Grouped Gemma RMSNorm | 四路门控写入与分组归一化在插件真实层中生效，多层误差可控 |
-| 3 | 8–12 人日 | DeepSeek-V4-Flash · CSA Decode 分段 TopK 索引更新 | 变长批次的有效索引、边界、缓冲区复用和下游稀疏注意力结果正确 |
+| 2 | 6–9 人日 | Qwen3-8B · 自定义 FlashAttention-2 Prefill 融合 | 变长 GQA 因果前向命中候选，缓存可供后续 Decode 复用，越界场景回退 |
+| 3 | 5–7 人日 | Qwen3.8-Flash-Next · HC Combine + Grouped Gemma RMSNorm | 四路门控写入与分组归一化在插件真实层中生效，多层误差可控 |
+| 4 | 8–12 人日 | DeepSeek-V4-Flash · CSA Decode 分段 TopK 索引更新 | 变长批次的有效索引、边界、缓冲区复用和下游稀疏注意力结果正确 |
 
-预计 **17–26 人日**，按一人已有基本 GPU 编程经验估算，不含驱动升级、等待集群和大模型权重下载时间。先完成第一阶段整模闭环，再做第二阶段真实层，最后做第三阶段索引器。阶段二、三的整模验收可以在资源到位后补做，报告要标明尚未验证的范围。
+预计 **23–35 人日**，按一人已有基本 GPU 编程经验估算，不含驱动升级、等待集群和大模型权重下载时间。先在 Qwen3-8B 上分别完成 Add RMSNorm 和 FA2 的整模验证，再验证第三阶段的门控残差层和第四阶段的索引器。阶段三、四的整模验收可以在资源到位后补做，报告要标明尚未验证的范围。
 
 ## 准备 · 建立可重复的对照
 
 - [ ] 按[部署指南](corex-5.0.1.md)检查宿主驱动、设备架构、镜像摘要、插件与 ixformer 版本。确认目标 GPU 匹配镜像的 ivcore11 编译目标。记录测试时每张卡的可用显存。
 - [ ] 确认实际权重为 `Qwen/Qwen3-8B`，记录 revision、tokenizer、模板、dtype、量化和并行配置。使用 7501 端口完成一次非空生成。不要只看 API 别名。
-- [ ] 把插件开发副本或候选扩展放在容器可读路径。启动脚本默认将 AI_system 项目挂载到容器内。可将本次实验文件同步到宿主机 `$HOST_PROJECT_DIR/experiments/ilu_ops`，容器对应 `/workspace/AI_system/experiments/ilu_ops`。保留原始镜像及依赖清单。
+- [ ] 将 `$HOST_PROJECT_DIR/capstone/iluvatar_migration` 同步到天数宿主机，确认容器内 `/workspace/AI_system/capstone/iluvatar_migration` 可读。保留原始镜像及依赖清单。
 - [ ] 建立共用测试程序。A 为未改动的默认实现，B 为候选内核，另有 FP32 数学参考。每次用相同输入的独立副本运行。记录阶段、形状、执行分支、kernel 名、回退原因、数值误差、耗时和峰值显存。
-- [ ] 约定实验开关 `AI_SYSTEM_ILU_OP=off|add_rms|hc_norm|csa_topk`。这是本计划待实现的开关，默认 off。所有 worker 启动前读取，同一次运行只开启一个候选。修改开关后重启 worker，避免复用旧捕获图。
+- [ ] 在真实 worker 验证[提供者补丁](../experiments/01_add_rms/provider.patch)的 `AI_SYSTEM_ILU_OP=off|add_rms` 开关。默认 off，修改后重启 worker。后续阶段计划增加 `fa2_prefill`、`hc_norm` 和 `csa_topk`。
 
 ## 阶段 1 · Qwen3-8B 接入简单融合算子
 
@@ -52,7 +56,27 @@
 - [ ] 固定 20 条短长提示、贪心解码，逐条比较原版和候选的首步 logits 与生成序列。遇到分歧，定位首次不同的 token 和对应层，区分近似并列与计算错误。
 - [ ] 保存默认、候选、关闭开关恢复默认三次运行的启动参数，报告 TTFT、TPOT、输出 token/s、P95 与峰值显存。确认关闭后恢复原始调用路径。
 
-## 阶段 2 · Qwen3.8-Flash-Next 改造四路门控残差
+## 阶段 2 · Qwen3-8B 自定义 FlashAttention-2 融合
+
+**目标**　沿用阶段 1 的单卡模型、FP16 基线和固定提示集。实现因果 Prefill 前向内核，比较自研 FA2 与插件原后端。A 组设为 `off`，B 组计划使用 `fa2_prefill`，两组均使用原版 RMSNorm。首版不改 QKV 投影、RoPE、缓存格式和 Decode，不做反向传播。
+
+### 从独立内核到变长批次
+
+- [ ] 阅读仓库的 [Triton FA2 内核](../../../labs/triton/python/triton_playground/kernels/flash_attention_v2.py)和[测试](../../../labs/triton/tests/test_flash_attention_v2.py)。先验证目标 CoreX 环境能否编译分块矩阵乘和归约，再决定沿用 Triton 或用 CoreX C++ 实现。
+- [ ] 以 TP=1 为基线，按实际配置核对 Q 为 `[T, 32, 128]`，K/V 为 `[T, 8, 128]`，T 为批内有效 token 总数。Q 头 h 读取 KV 头 `h // 4`，内核不复制 KV 头。输出形状与 Q 相同。
+- [ ] 按请求、Q 头和 Q 行块并行。每个线程块遍历该请求的 K/V 块，融合 `scale × QKᵀ → causal mask → online softmax → PV`。以请求内位置判断因果关系，屏蔽尾块无效列，禁止跨请求读写。
+- [ ] 用 FP32 保存每行最大值、指数和及未归一化输出。最大值更新时用 `exp(m_old - m_new)` 同步缩放旧分母和旧输出，再累加当前块贡献。跳过完全被屏蔽的块，最终做除法并写回 FP16。检查无全局 T×T 分数或概率缓冲区。
+
+### 接入 vLLM 并验证缓存
+
+- [ ] 在[非 DCP 的 Prefill 分支](https://github.com/Deep-Spark/vllm-iluvatar/blob/e4cf1cf048624bac6c2f923edb6333351c2fe370/vllm_iluvatar/v1/attention/backends/ilu_flash_attn.py#L1051-L1096)确认实际后端和元数据。保留 `reshape_and_cache_flash`，仅替换注意力计算。候选读取 `prefill_q/k/v` 与 `query_start_loc`，沿用 `self.scale`，写回 `prefill_out_slice`。原版继续使用分页缓存与 `block_table`。
+- [ ] 仅当整批均为首次完整 Prefill、每个请求 Q 长度等于 KV 长度、标准因果掩码、非量化 KV 且形状和步长受支持时启用。用调度元数据判断，避免热路径同步拷回 GPU 数据。无法确认条件时走原版。覆盖前缀命中、分块续算、混合批次、纯 Decode、滑窗及多卡分支，记录回退原因。
+- [ ] 单测覆盖长度 1、127、128、129、512、2048、4096 和混排批次。用小规模 FP32 显式注意力作数学参考，与原后端分别记录最大绝对误差和相对误差。改动一个请求的 K/V，检查其他请求输出不变。单 token 若被调度为 Decode，只计入回退验证。
+- [ ] 沿用阶段 1 的 20 条提示，执行原版、候选、恢复原版三轮。核对 Prefill 输出、首步 logits 和连续多步 Decode logits。若生成分叉，固定后续输入 token 重放，排查缓存写入和误差传播。
+
+**验收**　设备轨迹须显示完整 Prefill 命中候选、后续 Decode 仍走原版，关闭开关可恢复基线。预热后按长度和批量分别报告内核延迟、Prefill 总耗时、TTFT、TPOT 与峰值显存。单列回退请求，区分内核收益与整模收益。若长序列被分块，另建能容纳完整提示的测试批次验证命中。
+
+## 阶段 3 · Qwen3.8-Flash-Next 改造四路门控残差
 
 **任务**　将阶段 1 的单行归约扩展到四个残差分支。选定 [combine_and_mix](https://github.com/Deep-Spark/vllm-iluvatar/blob/329e8612db11a42b83aab40e70855b7a7ec049db/vllm_iluvatar/models/qwen4_exp/hyperconnection.py#L163) 中的 [hc_combine_norm](https://github.com/Deep-Spark/vllm-iluvatar/blob/329e8612db11a42b83aab40e70855b7a7ec049db/vllm_iluvatar/models/qwen4_exp/hc.py#L81)。现有 ixformer 已经提供融合算子，因此比较对象必须包含它。第一版不改 GDN、QSA 或 MoE。
 
@@ -75,7 +99,7 @@
 - [ ] 在插件层捕获候选调用和关闭开关后的 ixformer 调用。对比拆分参考、厂商融合、自研融合三组时延。
 - [ ] 整模资源到位后补测 BF16 纯文本生成、分块 Prefill 和连续 Decode。独立报告整模结果，不据此宣称视觉路径已验证。
 
-## 阶段 3 · DeepSeek-V4-Flash 改造稀疏注意力索引
+## 阶段 4 · DeepSeek-V4-Flash 改造稀疏注意力索引
 
 **任务**　在原始 FP4/FP8 混合检查点的 [IluDeepseekV4Fp8Indexer.forward](https://github.com/Deep-Spark/vllm-iluvatar/blob/329e8612db11a42b83aab40e70855b7a7ec049db/vllm_iluvatar/models/deepseek_v4/fp8_attention.py#L334) 中，只替换 [Decode 分支的 dsa_update_topk_indices](https://github.com/Deep-Spark/vllm-iluvatar/blob/329e8612db11a42b83aab40e70855b7a7ec049db/vllm_iluvatar/models/deepseek_v4/fp8_attention.py#L449)。它从各请求有效范围内选择压缩 KV 候选。这里选的是注意力索引，专家 Top6 与词表采样均不改。
 
@@ -100,8 +124,8 @@
 
 ## 统一验收和归档
 
-**资源边界**　现有两张 32 GiB 卡先做 Qwen3-8B 单卡整模和后两项局部实验。后两款原始模型超出双卡全 GPU 常驻容量。单层实验只分配目标层权重、合成状态或脱敏张量，不要求先加载整个模型。阶段二、三的报告分别标明“算子通过”“插件层通过”“整模通过”或“待验证”。
+**资源边界**　现有两张 32 GiB 卡先做 Qwen3-8B 单卡整模和后两项局部实验。后两款原始模型超出双卡全 GPU 常驻容量。单层实验只分配目标层权重、合成状态或脱敏张量，不要求先加载整个模型。阶段三、四的报告分别标明“算子通过”“插件层通过”“整模通过”或“待验证”。
 
 **测量规则**　同卡、同权重、同输入、同精度、同并发、同图模式。建议单算子预热 20 次、测量 100 次、重复 3 轮，用设备事件或同步计时。整模基准另行固定输出长度与并发，报告成功请求数。性能跑数时关闭诊断计数。容差先由厂商原版对 FP32 参考校准并冻结，记录最大绝对误差、相对误差、RMSE 及 NaN/Inf。出现不可解释的精度退化立即回退。
 
-**交付规则**　每阶段在本目录下按 `experiments/01_add_rms`、`02_hc_norm`、`03_csa_topk` 分别归档候选源码、插件补丁、启动与回退命令、测试、基准脚本和结果摘要。记录镜像摘要、源码版本、目标卡、实际调用点及未覆盖分支。正确性和调用证据齐全即可结束学习实验；只有业务指标改善且不引入精度或稳定性退化时，才建议启用候选实现。
+**交付规则**　每阶段在本目录下按 `experiments/01_add_rms`、`02_fa2_prefill`、`03_hc_norm`、`04_csa_topk` 分别归档候选源码、插件补丁、启动与回退命令、测试、基准脚本和结果摘要。记录镜像摘要、源码版本、目标卡、实际调用点及未覆盖分支。正确性和调用证据齐全即可结束学习实验；只有业务指标改善且不引入精度或稳定性退化时，才建议启用候选实现。

@@ -1,6 +1,6 @@
 # 天数智芯 GPU 精度支持与 vLLM 选型
 
-[案例 7](../README.md) · [CoreX 5.0.1 环境](corex-5.0.1.md) · [模型兼容性](model-compatibility.md) · [三阶段实验](operator-migration-plan.md)
+[案例 7](../README.md) · [CoreX 5.0.1 环境](corex-5.0.1.md) · [模型兼容性](model-compatibility.md) · [四阶段实验](operator-migration-plan.md)
 
 **先确认卡型，再选择精度。** 现有环境只知道是两张 32 GiB 卡，不能据此认定型号。已选 Docker 镜像的编译目标为 ivcore11，仍须与物理卡核对。本文以 2026-12-14 核对的 [vllm-iluvatar v0.31.0 正式标签](https://github.com/Deep-Spark/vllm-iluvatar/blob/v0.31.0/README.md) 为准，分析对象是大模型推理。旧版 CoreX 4.x、FlagOS、训练框架和更新的 main 分支需要各自核验。以下结果来自规格与源码，尚无目标卡实测。
 
@@ -8,7 +8,7 @@
 
 | 使用目的 | 建议从哪里开始 | 为什么 |
 |---|---|---|
-| Qwen3-8B 算子改造 | 原始非量化权重，指定 FP16 或 BF16，ivcore11 上显式设 Linear 为 `original` | 该插件默认可能把符合条件的 Linear 转为 INT8。测 RMSNorm 时要把其余计算固定 |
+| Qwen3-8B 算子改造 | 原始非量化权重，指定 FP16 或 BF16，ivcore11 上显式设 Linear 为 `original` | 该插件默认可能把符合条件的 Linear 转为 INT8。测 RMSNorm 或 FA2 时要把其余计算固定 |
 | ivcore11 提升吞吐、减小权重 | 先测 W8A8 INT8，再按模型尝试 W4A8 或 W4A16 | 有专用整数计算与转换路径。少占显存和降低延迟要分别测量 |
 | ivcore30 加载 FP8 或 MXFP4 模型 | 先验证 FP8 Linear 和 IxMM FP4FP8 专家后端，再比较整数方案 | 这些后端有明确的架构选择逻辑，仍受权重格式和分片形状限制 |
 | 长上下文或高并发 | 先看 KV 占比。普通 Full Attention 可先试 KINT8，具备代表性校准数据再试 KVINT8 | 权重量化不会自动改变 KV 精度。QSA、MLA、V4 稀疏 Attention 各有自己的约束 |
@@ -184,11 +184,12 @@ curl -fsS http://127.0.0.1:7501/v1/chat/completions \
 
 **如何判断实际命中**　查启动日志中的 `ivcore11 native Linear compute: w8a8_int8`，再选取 q_proj 或其融合后的 qkv_proj、down_proj，在 worker 中记录实际 quant_method、加载后权重 dtype、scale 形状与设备 kernel 名。仅凭日志未出现不能证明原精度生效。原始 MoE 模型还要独立核查 `moe.mode`，Flash-Next 还应检查 PLE。不要将 Qwen3-8B 的命令直接搬到其它模型。
 
-### 5.3 三阶段项目的精度验收
+### 5.3 四阶段项目的精度验收
 
 | 阶段 | 固定项 | 验收重点 |
 |---|---|---|
-| Qwen3-8B | 首先固定 A 组；若有条件单做 B 组 | Fused Add RMSNorm 的 FP32 归约、残差舍入和两路输出。改算子的 A/B 中不要同时更换 Linear 精度 |
+| Qwen3-8B · Add RMSNorm | 首先固定 A 组；若有条件单做 B 组 | Fused Add RMSNorm 的 FP32 归约、残差舍入和两路输出。改算子的 A/B 中不要同时更换 Linear 精度 |
+| Qwen3-8B · FA2 Prefill | FP16 Q/K/V 和输出，非量化 KV 缓存，固定 Linear 与原版 RMSNorm | FP32 维护在线 Softmax 的行最大值、归一化分母和输出累加值。对照变长因果注意力输出及后续 Decode logits |
 | Qwen3.8-Flash-Next | BF16 HC 与 QSA，单独记录 PLE、MoE、GDN 状态和门控精度 | 对照四路残差和分组归一化，验证连续更新误差。不要把 [FP8 量化示例](https://github.com/Deep-Spark/vllm-iluvatar/blob/v0.31.0/examples/iluvatar-runtime-quant/Qwen/Qwen3.8-Flash-Next/fp8-inline.yaml)当作全网 FP8 |
 | DeepSeek-V4-Flash | [官方权重](https://huggingface.co/deepseek-ai/DeepSeek-V4-Flash)为 FP4 专家和 FP8 混合。先查 [V4 量化分发](https://github.com/Deep-Spark/vllm-iluvatar/blob/v0.31.0/vllm_iluvatar/model_executor/layers/quantization/configs/deepseek/v4_fp8.py#L116)，区分原始文件、转换后专家和 Attention 路径 | 只有确认真实 FP8 索引器可用后，才能对其 Decode TopK 做端到端验收。否则先离线对照 logits、合法索引与下游结果，并标记设备路径待验证 |
 

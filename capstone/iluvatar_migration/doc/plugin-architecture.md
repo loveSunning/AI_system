@@ -1,6 +1,6 @@
 # vllm-iluvatar v0.31.0 插件架构与 Flash-Next 依赖导读
 
-[返回案例 7](../README.md) · [从请求到 GPU](software-stack.md) · [精度选择](precision-support.md) · [三阶段改造任务](operator-migration-plan.md)
+[返回案例 7](../README.md) · [从请求到 GPU](software-stack.md) · [精度选择](precision-support.md) · [四阶段改造任务](operator-migration-plan.md)
 
 按 [v0.31.0 标签](https://github.com/Deep-Spark/vllm-iluvatar/tree/v0.31.0/vllm_iluvatar)（提交 `4abbacc7`）阅读，配合上游 vLLM 0.31.0。核对日期 2026-12-14。本文讨论源码中的分发条件，实际镜像仍需以导入路径、启动配置和设备轨迹核对。
 
@@ -39,6 +39,8 @@ flowchart TD
 | [register_general](https://github.com/Deep-Spark/vllm-iluvatar/blob/v0.31.0/vllm_iluvatar/__init__.py#L161) | 安装通用补丁、检查必要绑定、执行 OOT 注册，再注册 KV 传输连接器 | 补丁先于依赖它的模型及算子模块导入。把同名 Python 文件复制到插件里不会自动替换上游类 |
 
 ### 四种接入机制
+
+针对量化 Linear，另见[三种注册方式与 W4A16 实验](linear-gemm-registration.md)。它从 Method、候选实现和 PyTorch 算子三个具体入口解释 GEMM 如何被选中。
 
 | 机制 | 做了什么 | 典型例子 |
 |---|---|---|
@@ -115,7 +117,7 @@ flowchart TD
 3. linear_attention 层用 GDN。full_attention 层根据索引器配置选择 QSA 或普通 Qwen3NextAttention，不能单凭 full_attention 这个名称判断实际内核。
 4. 注意力输出送进 MLP 侧的 combine_and_mix，再执行 MoE 或普通 MLP。返回的三项是多路状态、MLP 输出、写入门控值，供后续层使用。
 
-**对案例 7 的影响**　第二阶段只替换 [hc_combine_norm](https://github.com/Deep-Spark/vllm-iluvatar/blob/v0.31.0/vllm_iluvatar/models/qwen4_exp/hc.py#L81) 时，路径是 `Decoder.forward → GatedResidual.combine_and_mix → hc_combine_norm → hc_ops.qwen_hc_combine_norm`。最后一跳进入外部 ixformer，现有包装显式请求 ixformer_native。可在包装内选择自研实现并保留原函数做对照。只改 hc.py 并不覆盖 PLE 前单独执行的 combine。单测从 [test_hc_ops.py](https://github.com/Deep-Spark/vllm-iluvatar/blob/v0.31.0/tests/models/qwen4_exp/test_hc_ops.py#L140) 开始，再在真实层核查调用次数、残差状态和下一层输入。
+**对案例 7 的影响**　第三阶段只替换 [hc_combine_norm](https://github.com/Deep-Spark/vllm-iluvatar/blob/v0.31.0/vllm_iluvatar/models/qwen4_exp/hc.py#L81) 时，路径是 `Decoder.forward → GatedResidual.combine_and_mix → hc_combine_norm → hc_ops.qwen_hc_combine_norm`。最后一跳进入外部 ixformer，现有包装显式请求 ixformer_native。可在包装内选择自研实现并保留原函数做对照。只改 hc.py 并不覆盖 PLE 前单独执行的 combine。单测从 [test_hc_ops.py](https://github.com/Deep-Spark/vllm-iluvatar/blob/v0.31.0/tests/models/qwen4_exp/test_hc_ops.py#L140) 开始，再在真实层核查调用次数、残差状态和下一层输入。
 
 ### 4.4 版本边界
 

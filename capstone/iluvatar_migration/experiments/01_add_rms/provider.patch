@@ -1,0 +1,18 @@
+diff --git a/vllm_iluvatar/kernels/ilu_ops.py b/vllm_iluvatar/kernels/ilu_ops.py
+--- a/vllm_iluvatar/kernels/ilu_ops.py
++++ b/vllm_iluvatar/kernels/ilu_ops.py
+@@ -64,6 +64,14 @@ def fused_add_rms_norm(
+     epsilon: float,
+     variance_size: int | None = None,
+ ) -> tuple[Tensor, Tensor]:
++    import os
++
++    if os.getenv("AI_SYSTEM_ILU_OP") == "add_rms":
++        from ilu_add_rms import try_add_rms
++
++        result = try_add_rms(x, x_residual, weight, epsilon, variance_size)
++        if result is not None:
++            return result
+     if weight is None:
+         # Kernel requires a weight tensor; pass ones.
+         weight = torch.ones(x.shape[-1], device=x.device, dtype=x.dtype)

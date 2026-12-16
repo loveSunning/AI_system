@@ -1,0 +1,14 @@
+[build-system]
+requires = ["setuptools>=64"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "ilu-learning-w4a16"
+version = "0.1.0"
+requires-python = ">=3.10"
+
+[project.entry-points."vllm.general_plugins"]
+ilu_learning_w4a16 = "ilu_w4a16_plugin.registration:register"
+
+[tool.setuptools.packages.find]
+include = ["ilu_w4a16_plugin*"]
